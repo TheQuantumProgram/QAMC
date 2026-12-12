@@ -20,6 +20,18 @@ execution.
 
 The IQFT model requires each output bit to match the corresponding bit of `1000100001` with probability greater than 0.997.
 
+## Run the experiments
+
+Run these commands from the repository root after [installing QAMC](../README.md#install). The paper used CPython 3.10.12 with the package versions in [requirements-reproduction.txt](../requirements-reproduction.txt). To use those versions, run `python -m pip install -r requirements-reproduction.txt` in the same virtual environment.
+
+```sh
+qam-evaluate --measure-models --output runs/rq1-rq2.csv
+qam-evaluate --rq3-scalability --rq3-results-dir runs/rq3
+qam-evaluate --rq4-large-scale --rq4-results-dir runs/rq4
+```
+
+The first command runs the correctness and hybrid-program benchmarks. The other two run the efficiency and scalability studies at the sizes used in the paper. For a short trial, add `--rq3-sizes 5` or `--rq4-sizes 50` to the corresponding command.
+
 ## Recheck the reported properties
 
 From the repository root with the project dependencies installed:

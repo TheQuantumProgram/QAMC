@@ -26,5 +26,4 @@ individual RQ3 trial logging. The two revisions are identified in the manifest.
 
 Run `python scripts/write_tables.py` and `python scripts/plot_figure5.py`
 from the repository root to regenerate the tables and Figure 5 from the archived
-data. New measurements can be collected using the commands in the
-[repository README](../../README.md).
+data. To collect new measurements, follow the [experiment instructions](../README.md#run-the-experiments).
