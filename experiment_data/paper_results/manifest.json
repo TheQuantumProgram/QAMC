@@ -1,5 +1,4 @@
 {
-  "measured_on": "2026-11-24",
   "working_directory": "repository root",
   "environment": {
     "cpu": "Intel Core i7-13700HX",
@@ -23,6 +22,10 @@
     "grover_measurements": {
       "commit": "62ef1e95d258b2d8c4fddb8c97d916f2216eb7f9",
       "source_tree_sha256": "a41186c496da34509627037795f6584a88e403415119ec11dc807012b715a549"
+    },
+    "ghz_pair_units": {
+      "base_commit": "7fd62fa46d4926c86dff01d1394c3faf864f10cd",
+      "source_tree_sha256": "0d351e49f8f98a414b4988cb1923f7c3d6f94b2648f51d10a8d6e3d044d4ff84"
     }
   },
   "source_hash_method": "SHA-256 over sorted .py paths relative to src/qamc, each UTF-8 path followed by NUL and its 32-byte SHA-256 file digest.",
@@ -37,7 +40,25 @@
         "--output",
         "runs/rq1_rq2_measurements.csv"
       ],
-      "measurements": "raw/rq1_rq2_measurements.csv"
+      "measurements": "raw/rq1_rq2_measurements.csv",
+      "measured_on": "2026-11-24",
+      "selection": "RQ1 rows 1–19 and 21–22, all RQ2 rows"
+    },
+    "rq1_ghz_faulty": {
+      "revision": "ghz_pair_units",
+      "measured_on": "2026-12-13",
+      "command": [
+        "python",
+        "-m",
+        "qamc.cli.experiments",
+        "--measure-models",
+        "--output",
+        "runs/rq1_rq2_measurements.csv"
+      ],
+      "measurements": "raw/rq1_rq2_measurements.csv",
+      "selection": "RQ1 row 20",
+      "model": "experiment_data/models/FaultyVariants/GHZ/ghz_faulty_missing_tail.qam",
+      "model_sha256": "2b97bb005766fa49bc0fab8e8182173060fd00ae50e93f6c9ca2f298b7e8b030"
     },
     "rq3": {
       "revision": "main_measurements",
@@ -56,7 +77,8 @@
         "runs/rq3.log"
       ],
       "measurements": "raw/rq3_trials.csv",
-      "summary": "rq3_scalability.csv"
+      "summary": "rq3_scalability.csv",
+      "measured_on": "2026-11-24"
     },
     "rq4_others": {
       "revision": "main_measurements",
@@ -65,7 +87,8 @@
         "-c",
         "from qamc.experiments.rq4 import run_rq4_large_scale, write_rq4_outputs; r=run_rq4_large_scale(benchmark_names=('ghz', 'bv', 'adder', 'simon'), sizes=(50,100,200,300,400,500)); write_rq4_outputs(r, results_dir='runs/rq4_others'); assert r.all_ok"
       ],
-      "measurements": "raw/rq4_other_families.csv"
+      "measurements": "raw/rq4_other_families.csv",
+      "measured_on": "2026-11-24"
     },
     "rq4_grover": {
       "revision": "grover_measurements",
@@ -74,12 +97,13 @@
         "-c",
         "from qamc.experiments.rq4 import run_rq4_large_scale, write_rq4_outputs; r=run_rq4_large_scale(benchmark_names=('grover',), sizes=(50,100,200,300,400,500)); write_rq4_outputs(r, results_dir='runs/rq4_grover'); assert r.all_ok"
       ],
-      "measurements": "raw/rq4_grover.csv"
+      "measurements": "raw/rq4_grover.csv",
+      "measured_on": "2026-11-24"
     }
   },
   "files": {
     "rq1_table.csv": {
-      "sha256": "d82bb1152fb7e960f73482e9e9943b4975b31b47fa0b70833b6c62e4d4d96511",
+      "sha256": "2b1b49447d3337155841867b5c142c08b59ca377083f8ecf4c0b013a63d8d2b4",
       "records": 22
     },
     "rq2_table.csv": {
@@ -95,7 +119,7 @@
       "records": 30
     },
     "raw/rq1_rq2_measurements.csv": {
-      "sha256": "dd3a6453a35925d903a4ba1afe9f93877ee98ef32ebb1ce07cc40737dd553c99",
+      "sha256": "6c4042f7b41cd1ea9bc1e728f38f9f225a0cc71799981a420c10f2e39f964674",
       "records": 28
     },
     "raw/rq3_trials.csv": {
@@ -120,8 +144,8 @@
   "validation_outputs": {
     "rq1": {
       "path": "validation/rq1_property_audit/reference_results.json",
-      "sha256": "09230c5e76ecf2a6bce2bbffa5a7e846447b300f060a2ff6bfe51b5d328b6f5e",
-      "source_revision": "main_measurements",
+      "sha256": "90404ba0b01cec998aa8538d6a13a57b2c11add5aa4cfd27b4c438c055d987d2",
+      "source_revision": "ghz_pair_units",
       "environment": {
         "OPENBLAS_NUM_THREADS": "1",
         "PYTHONDONTWRITEBYTECODE": "1"
@@ -131,12 +155,13 @@
         "validation/rq1_property_audit/verify_rq1.py",
         "--output",
         "runs/rq1-reference.json"
-      ]
+      ],
+      "measured_on": "2026-12-13"
     },
     "rq2_feedback": {
       "path": "validation/feedback_control/reference_results.json",
-      "sha256": "5d609e947bd4905ba7d30692f697fd5b97d9022a48b97d19038481271d1a7165",
-      "source_revision": "main_measurements",
+      "sha256": "2074e581076ee1d9cb5cfcfdc90f95151ac40c7272f76f13c999a2f46973bb79",
+      "source_revision": "ghz_pair_units",
       "environment": {
         "OPENBLAS_NUM_THREADS": "1",
         "PYTHONDONTWRITEBYTECODE": "1"
@@ -146,7 +171,8 @@
         "validation/feedback_control/run_feedback_comparison.py",
         "--output",
         "runs/feedback-reference.json"
-      ]
+      ],
+      "measured_on": "2026-12-13"
     }
   }
 }

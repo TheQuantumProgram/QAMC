@@ -1,9 +1,13 @@
 # Measurements reported in the paper
 
-[The run manifest](manifest.json) identifies the source commits, commands,
+[The run manifest](manifest.json) records the source revisions, commands,
 software environment and SHA-256 hashes of the archived CSVs. The runs used
 the same Intel Core i7-13700HX system and NumPy/OpenBLAS configuration.
-Each original CSV below is the file emitted by the experiment driver.
+The combined RQ1 and RQ2 CSV contains the original driver rows from
+November 24, 2026, with one model measured on December 13, 2026.
+Table 1, row 20 uses nine adjacent qubit pairs to check the joint
+distribution of the faulty GHZ circuit. The manifest identifies the
+December source by its SHA-256 digest and its base commit.
 Run `python validation/verify_paper_data.py` from the repository root to check the
 source and data hashes and recompute every table value and efficiency statistic.
 
@@ -22,7 +26,7 @@ records the full-state results for the original and faulty teleportation circuit
 
 The Grover rows use the same checker and Grover experiment implementation as
 the other RQ4 measurements. Their recorded commit precedes the addition of
-individual RQ3 trial logging. The two revisions are identified in the manifest.
+individual RQ3 trial logging. The manifest records the two RQ4 revisions.
 
 Run `python scripts/write_tables.py` and `python scripts/plot_figure5.py`
 from the repository root to regenerate the tables and Figure 5 from the archived

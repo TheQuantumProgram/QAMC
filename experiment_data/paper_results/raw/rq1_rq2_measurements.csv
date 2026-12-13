@@ -18,7 +18,7 @@ RQ1,16,AbstractionPatterns/split_merge_prob_8.qam,8,7,138,10.696596,0.010620,sat
 RQ1,17,AbstractionPatterns/split_merge_counter_8.qam,8,6,124,3.771053,0.007629,violated,violated
 RQ1,18,AbstractionPatterns/uncompute_reach_8.qam,8,6,134,4.030094,0.004456,satisfied,satisfied
 RQ1,19,AbstractionPatterns/uncompute_counter_8.qam,8,4,98,4.000442,0.003479,violated,violated
-RQ1,20,FaultyVariants/GHZ/ghz_faulty_missing_tail.qam,10,9,56,15.546550,0.006104,violated,violated
+RQ1,20,FaultyVariants/GHZ/ghz_faulty_missing_tail.qam,10,9,64,34.263438,0.021973,violated,violated
 RQ1,21,FaultyVariants/Adder/adder_faulty_sum.qam,10,28,132,21.300531,0.017700,violated,violated
 RQ1,22,FaultyVariants/BV/bv_faulty_hidden_bit.qam,10,22,108,9.615011,0.014038,violated,violated
 RQ2,1,HybridClassical/Teleportation/teleport_plus.qam,3,9,117,5.476684,0.004028,satisfied,satisfied

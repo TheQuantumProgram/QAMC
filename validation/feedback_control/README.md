@@ -9,6 +9,6 @@ command, run from the repository root:
 OPENBLAS_NUM_THREADS=1 python validation/feedback_control/run_feedback_comparison.py --output runs/feedback-reference.json
 ```
 
-The archived report has SHA-256 `5d609e947bd4905ba7d30692f697fd5b97d9022a48b97d19038481271d1a7165`.
+The archived report has SHA-256 `2074e581076ee1d9cb5cfcfdc90f95151ac40c7272f76f13c999a2f46973bb79`.
 The [run manifest](../../experiment_data/paper_results/manifest.json) records
 the measured checker revision.

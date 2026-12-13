@@ -14,6 +14,7 @@ conditional on such records are undefined rather than fabricated.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from math import fsum
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -136,13 +137,14 @@ def evaluate_reference(
     )
     result.nodes[root.id] = root
     result.bindings[binding.anchor_id] = [root.id]
-    incoming_rotations: dict[str, tuple[GateSpec, ReferenceNode]] = {}
+    incoming_rotations: dict[str, tuple[GateSpec, ReferenceNode, tuple[float, ...]]] = {}
     for step in trace.steps:
         transition = model.system_model.transition_class(step.transition_class)
         gate = transition.gate
         rotation = gate.name.upper() in {"P", "CP", "RBS"} and len(gate.params) == 1
         targets: list[str] = []
         for source in result.nodes_at(step.source_anchor):
+            rotation_history = None
             is_measurement = transition.gate.is_measurement()
             if is_measurement:
                 _validate_measurement(transition.gate, qubits)
@@ -150,17 +152,22 @@ def evaluate_reference(
             else:
                 initial = source.state_vector
                 effective_gate = gate
-                if rotation and source.id in incoming_rotations:
-                    previous, parent = incoming_rotations[source.id]
-                    previous_args = previous.controls + previous.targets + previous.extra_qargs
-                    arguments = gate.controls + gate.targets + gate.extra_qargs
-                    angle, last_angle = float(gate.params[0]), float(previous.params[0])
-                    if (previous.name.upper() == gate.name.upper() and previous_args == arguments
-                            and (angle < 0) != (last_angle < 0)):
-                        # Compose opposing rotations on the full vector before the pair.
-                        # The intermediate vector remains available at its own trace position.
-                        initial = parent.state_vector
-                        effective_gate = replace(gate, params=(last_angle + angle,))
+                previous = incoming_rotations.pop(source.id, None)
+                if rotation:
+                    parent, angles = source, ()
+                    if previous is not None:
+                        prior, origin, history = previous
+                        if (prior.name.upper() == gate.name.upper()
+                                and prior.controls == gate.controls and prior.targets == gate.targets
+                                and prior.extra_qargs == gate.extra_qargs):
+                            parent, angles = origin, history
+                    angles = (*angles, float(gate.params[0]))
+                    # Independently evaluate every prefix on the original full vector.
+                    initial = parent.state_vector
+                    effective_gate = replace(gate, params=(fsum(angles),))
+                    rotation_history = (gate, parent, angles)
+                elif gate.name.upper() in {"ID", "NOOP"}:
+                    rotation_history = previous
                 updated = _apply_gate(initial, qubits, effective_gate)
             for branch in transition.branches:
                 if is_measurement and branch.kind is not BranchKind.MEASUREMENT:
@@ -189,8 +196,8 @@ def evaluate_reference(
                     None if branch_vector is None else branch_vector.copy(),
                 )
                 result.nodes[node.id] = node
-                if rotation and branch.kind is BranchKind.DETERMINISTIC:
-                    incoming_rotations[node.id] = (gate, source)
+                if rotation_history and branch.kind is BranchKind.DETERMINISTIC and branch.action_gate is None:
+                    incoming_rotations[node.id] = rotation_history
                 result.edges.append(ReferenceEdge(
                     source.id, transition.id, branch.id, node.id, local_probability,
                 ))

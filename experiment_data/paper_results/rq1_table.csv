@@ -18,6 +18,6 @@ Split/merge,8,7,138,10.7,0.011,Final: $Z(q0..q7)=11101111$,\ensuremath{\surd}
 Split/merge counter,8,6,124,3.8,0.008,Final: $Z(q0..q7)=11101111$,\ensuremath{\surd}
 Uncompute reach,8,6,134,4.0,0.004,Some node $a0$--$f6$: $\Pr[Z(q2)=1]>0$; final: $Z(q2)=0$,\ensuremath{\surd}
 Uncompute counter,8,4,98,4.0,0.003,Some node $a0$--$f4$: $\Pr[Z(q2)=1]>0$,\ensuremath{\surd}
-GHZ faulty,10,9,56,15.5,0.006,Final on $(q0..q9)$: $P_Z(0^{10})=P_Z(1^{10})=0.5$,\ensuremath{\surd}
+GHZ faulty,10,9,64,34.3,0.022,Final on $(q0..q9)$: $P_Z(0^{10})=P_Z(1^{10})=0.5$,\ensuremath{\surd}
 Adder faulty,10,28,132,21.3,0.018,Final: $Z(q0..q9)=0101000010$,\ensuremath{\surd}
 BV faulty,10,22,108,9.6,0.014,Final: $Z(q0..q8)=100010001$,\ensuremath{\surd}

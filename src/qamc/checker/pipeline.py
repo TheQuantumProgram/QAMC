@@ -54,8 +54,12 @@ def run_model(
 ) -> CheckerRunResult:
     """Run validation, execution, and property evaluation on a typed model."""
 
-    validation = validate_qam_model(model) if validate else ValidationReport()
     selected_execution_id = execution_id or next(iter(model.executions), None)
+    properties = model.properties
+    if external_properties is not None:
+        properties += external_properties.base_properties
+    validation = (validate_qam_model(model, execution_id=selected_execution_id, properties=properties)
+                  if validate else ValidationReport())
     if not validation.ok:
         return CheckerRunResult(
             model=model,
@@ -74,10 +78,7 @@ def run_model(
     executor = trace_executor or TraceExecutor(backend=backend)
     evaluator = property_evaluator or PropertyEvaluator(backend=backend)
     context = executor.run(model, execution_id=selected_execution_id)
-    properties = model.properties
     temporal_results: list[TemporalPropertyEvaluationResult] = []
-    if external_properties is not None:
-        properties = properties + external_properties.base_properties
     property_results = evaluator.evaluate_all(context, properties)
     if external_properties is not None and external_properties.temporal_properties:
         temporal_results = TemporalPropertyEvaluator(property_evaluator=evaluator).evaluate_all(

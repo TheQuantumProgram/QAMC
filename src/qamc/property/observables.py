@@ -121,49 +121,28 @@ def combined_quantum_distribution(
     if not relevant_payloads:
         return {}
 
-    if len(relevant_payloads) == 1:
-        return relevant_payloads[0][1]
+    # Grow one connected component at a time. A disjoint product taken before
+    # a connecting factor is included can introduce spurious independence.
+    relevant_payloads.sort(key=lambda item: (-len(item[0]), item[0]))
+    components = []
+    while relevant_payloads:
+        scope, distribution = relevant_payloads.pop(0)
+        while relevant_payloads:
+            covered = set(scope)
+            index = max(range(len(relevant_payloads)),
+                        key=lambda i: len(covered.intersection(relevant_payloads[i][0])))
+            if covered.isdisjoint(relevant_payloads[index][0]):
+                break
+            other_scope, other = relevant_payloads.pop(index)
+            scope, distribution = _combine_distributions(distribution, scope, other, other_scope)
+        components.append((scope, distribution))
 
-    aggregate_scope, aggregate = relevant_payloads[0]
-    used = [False] * len(relevant_payloads)
-    used[0] = True
-
-    while not all(used):
-        progressed = False
-        for index, (scope, distribution) in enumerate(relevant_payloads):
-            if used[index]:
-                continue
-            overlap = tuple(qubit for qubit in aggregate_scope if qubit in scope)
-            if overlap:
-                aggregate = _combine_distributions(
-                    aggregate,
-                    aggregate_scope,
-                    distribution,
-                    scope,
-                    overlap,
-                )
-                aggregate_scope = _ordered_union(aggregate_scope, scope, target_qubits)
-                used[index] = True
-                progressed = True
-            elif set(scope).isdisjoint(set(aggregate_scope)):
-                aggregate = _combine_distributions(
-                    aggregate,
-                    aggregate_scope,
-                    distribution,
-                    scope,
-                    (),
-                )
-                aggregate_scope = _ordered_union(aggregate_scope, scope, target_qubits)
-                used[index] = True
-                progressed = True
-        if not progressed:
-            raise NotImplementedError(
-                "Current multi-unit observable combination requires a disjoint or chain-like overlap structure."
-            )
-
-    if aggregate_scope != target_qubits:
-        aggregate = _reorder_distribution(aggregate, aggregate_scope, target_qubits)
-    return aggregate
+    scope, distribution = components[0]
+    for other_scope, other in components[1:]:
+        scope, distribution = _combine_distributions(distribution, scope, other, other_scope)
+    if scope != target_qubits:
+        distribution = _reorder_distribution(distribution, scope, target_qubits)
+    return distribution
 
 
 def _combine_distributions(
@@ -171,10 +150,10 @@ def _combine_distributions(
     left_scope: tuple[str, ...],
     right: dict[object, float],
     right_scope: tuple[str, ...],
-    overlap_scope: tuple[str, ...],
-    tolerance: float = 1e-12,
-) -> dict[object, float]:
-    union_scope = _ordered_union(left_scope, right_scope, left_scope + right_scope)
+) -> tuple[tuple[str, ...], dict[object, float]]:
+    """Return the actual bit order together with the distribution encoded in it."""
+    union_scope = tuple(dict.fromkeys(left_scope + right_scope))
+    overlap_scope = tuple(q for q in left_scope if q in right_scope)
     result: dict[object, float] = defaultdict(float)
 
     if not overlap_scope:
@@ -185,7 +164,7 @@ def _combine_distributions(
                 merged_map = dict(left_map)
                 merged_map.update(right_map)
                 result[_encode_assignment(merged_map, union_scope)] += left_prob * right_prob
-        return dict(result)
+        return union_scope, dict(result)
 
     left_overlap = _marginalize_distribution(left, left_scope, overlap_scope)
     right_overlap = _marginalize_distribution(right, right_scope, overlap_scope)
@@ -206,12 +185,12 @@ def _combine_distributions(
             if left_overlap_key != right_overlap_key:
                 continue
             denom = separator.get(left_overlap_key, 0.0)
-            if abs(denom) <= tolerance:
+            if denom == 0:
                 continue
             merged_map = dict(left_map)
             merged_map.update(right_map)
-            result[_encode_assignment(merged_map, union_scope)] += (left_prob * right_prob) / denom
-    return dict(result)
+            result[_encode_assignment(merged_map, union_scope)] += (left_prob / denom) * right_prob
+    return union_scope, dict(result)
 
 
 def _marginalize_distribution(
@@ -237,21 +216,6 @@ def _encode_assignment(assignment: dict[str, int], scope: tuple[str, ...]) -> ob
     if len(bits) == 1:
         return bits[0]
     return bits
-
-
-def _ordered_union(
-    left_scope: tuple[str, ...],
-    right_scope: tuple[str, ...],
-    reference_order: tuple[str, ...],
-) -> tuple[str, ...]:
-    members = set(left_scope).union(right_scope)
-    ordered: list[str] = []
-    seen: set[str] = set()
-    for qubit in reference_order:
-        if qubit in members and qubit not in seen:
-            ordered.append(qubit)
-            seen.add(qubit)
-    return tuple(ordered)
 
 
 def _reorder_distribution(

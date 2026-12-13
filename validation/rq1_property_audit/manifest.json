@@ -1250,7 +1250,7 @@
       "source_files": [
         {
           "path": "experiment_data/models/FaultyVariants/GHZ/ghz_faulty_missing_tail.qam",
-          "sha256": "6a6bcf2367c523d3879086d2899b580cb4b629629f18f3639f0c92af26679643"
+          "sha256": "2b97bb005766fa49bc0fab8e8182173060fd00ae50e93f6c9ca2f298b7e8b030"
         }
       ],
       "related_source_property_ids": [
@@ -1288,7 +1288,7 @@
         {
           "property_id": "p_ghz_state_distribution",
           "path": "experiment_data/models/FaultyVariants/GHZ/ghz_faulty_missing_tail.qam",
-          "line": 66
+          "line": 74
         }
       ]
     },

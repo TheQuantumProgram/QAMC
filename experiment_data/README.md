@@ -41,6 +41,6 @@ python validation/rq1_property_audit/verify_rq1.py --output runs/rq1-judgments.j
 python validation/feedback_control/run_feedback_comparison.py --output runs/feedback.json
 ```
 
-The RQ1 manifest identifies the input, property and expected result for each table row. The checker and the full-state reference evaluate 35 component judgments across the 22 rows. Six models are expected to violate their properties.
+The RQ1 manifest identifies the input, property and expected result for each table row. The checker and the full-state reference compare 35 component judgments and 91 distributions across the 22 rows. The measured runs include all checks supplied with each model. Six models are expected to violate their properties.
 
 The feedback comparison uses the teleportation model from the hybrid suite and a variant that omits the phase correction. Each version is checked against the same X-basis assertion and an independent full-state calculation. The original produces outcome zero with probability one. The faulty variant produces both outcomes with probability one half.

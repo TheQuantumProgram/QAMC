@@ -16,7 +16,7 @@
   },
   "runner_sha256": "21ee4a82c18a9a02fc656ed8cf2aff6804159fcf0bcd269acf4d16dcf1006b83",
   "reference_source": "src/qamc/experiments/modeling_reference.py",
-  "reference_sha256": "5da33d053e8a27cb0e27a34d76e344d8a004e37976289db14a6b242be681e413",
+  "reference_sha256": "7f2a241692834ae273bb046edeb7b570f58e1f835f0dd793357a3b8b4894abef",
   "reference_scope": "Shares parsed QAM IR; independent full-state quantum updates, measurement, and observations.",
   "tolerance": 1e-09,
   "cases": {

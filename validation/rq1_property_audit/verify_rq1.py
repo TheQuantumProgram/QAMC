@@ -1,7 +1,7 @@
 """Recheck the properties mapped to all 22 manuscript RQ1 rows.
 
-This validates judgments for the mapped properties, using the original program
-and abstraction declarations. It does not collect performance measurements.
+Compare both the observed distributions and the judgments at the positions
+specified in Table 1 using the benchmark's program and unit declarations.
 """
 
 from __future__ import annotations
@@ -26,6 +26,20 @@ from qamc.ir.property import ObservableSpec, PropertySpec
 from qamc.loader import load_qam_file
 from qamc.property import PropertyEvaluator
 from qamc.validate import validate_qam_model
+
+
+OBSERVATION_TOLERANCE = 1e-9
+
+
+def observation_error(actual, expected) -> float:
+    """Largest absolute probability difference across all selected positions."""
+    if not actual or len(actual) != len(expected):
+        raise ValueError(f"Unexpected number of observed distributions: {len(actual)} vs {len(expected)}")
+    return max(
+        abs(left.get(bits, 0.0) - right.get(bits, 0.0))
+        for left, right in zip(actual, expected)
+        for bits in left.keys() | right.keys()
+    )
 
 
 def sha256(path: Path) -> str:
@@ -90,12 +104,15 @@ def check_row(case: dict) -> dict:
             raise ValueError(f"{prop.id}: {actual.diagnostic}")
         expected_observation = reference_observation(reference, prop)
         expected_judgment = reference_judgment(prop, expected_observation)
+        error = observation_error(actual.observed, expected_observation)
         details.append({
             "property_id": prop.id,
             "selected_positions": list(actual.selected_anchor_ids),
             "checker_satisfied": actual.passed,
             "reference_satisfied": expected_judgment,
             "judgments_agree": actual.passed == expected_judgment,
+            "max_observation_error": error,
+            "observations_agree": error <= OBSERVATION_TOLERANCE,
             "checker_observation": json_observation(actual.observed),
             "reference_observation": json_observation(expected_observation),
         })
@@ -107,6 +124,7 @@ def check_row(case: dict) -> dict:
         "checker_satisfied": checker, "reference_satisfied": reference_judgment_all,
         "matches_expected": checker == reference_judgment_all == case["expected_satisfied"],
         "all_property_judgments_agree": all(item["judgments_agree"] for item in details),
+        "all_observations_agree": all(item["observations_agree"] for item in details),
         "source_files": case["source_files"], "properties": details,
     }
 
@@ -119,7 +137,8 @@ def main() -> int:
     manifest = json.loads(manifest_path.read_text())
     result = {
         "checked_at_utc": datetime.now(timezone.utc).isoformat(),
-        "scope": "Checker and independent full-state judgments for the properties of the 22 RQ1 models.",
+        "scope": "Checker and independent full-state distributions and judgments for the 22 RQ1 models.",
+        "observation_tolerance": OBSERVATION_TOLERANCE,
         "manifest_sha256": sha256(manifest_path),
         "code_sha256": {str(path.relative_to(PROJECT)): sha256(path)
                         for path in sorted((PROJECT / "src/qamc").rglob("*.py"))},
@@ -133,14 +152,22 @@ def main() -> int:
             row = {"row": case["row"], "model_label": case["model_label"], "model": case["model"],
                    "matches_expected": False, "error": f"{type(exc).__name__}: {exc}"}
         result["cases"].append(row)
-        print(f"{case['row']:02d} {case['model_label']}: "
-              f"{'matched' if row['matches_expected'] else row.get('error', 'judgment mismatch')}", file=sys.stderr)
+        status = row.get("error", "matched")
+        if not row["matches_expected"] or not row.get("all_property_judgments_agree"):
+            status = row.get("error", "judgment mismatch")
+        elif not row["all_observations_agree"]:
+            status = "distribution mismatch"
+        print(f"{case['row']:02d} {case['model_label']}: {status}", file=sys.stderr)
     result["summary"] = {
         "rows": len(result["cases"]),
         "rows_matching_expected": sum(row["matches_expected"] for row in result["cases"]),
         "expected_satisfactions": sum(case["expected_satisfied"] for case in manifest["cases"]),
         "expected_violations": sum(not case["expected_satisfied"] for case in manifest["cases"]),
         "property_judgments": sum(len(row.get("properties", [])) for row in result["cases"]),
+        "distributions": sum(len(p["checker_observation"]) for row in result["cases"] for p in row.get("properties", [])),
+        "max_observation_error": max((p["max_observation_error"] for row in result["cases"]
+                                      for p in row.get("properties", [])), default=None),
+        "all_observations_agree": all(row.get("all_observations_agree", False) for row in result["cases"]),
         "all_property_judgments_agree": all(row.get("all_property_judgments_agree", False) for row in result["cases"]),
     }
     serialized = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
@@ -151,7 +178,8 @@ def main() -> int:
     else:
         sys.stdout.write(serialized)
     passed = (result["summary"]["rows_matching_expected"] == len(manifest["cases"])
-              and result["summary"]["all_property_judgments_agree"])
+              and result["summary"]["all_property_judgments_agree"]
+              and result["summary"]["all_observations_agree"])
     return 0 if passed else 1
 
 

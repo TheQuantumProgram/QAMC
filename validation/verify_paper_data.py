@@ -41,7 +41,13 @@ def verify_hashes():
     for path in sorted(source.rglob("*.py"), key=lambda path: path.relative_to(source).as_posix()):
         tree.update(path.relative_to(source).as_posix().encode("utf-8") + b"\0")
         tree.update(hashlib.sha256(path.read_bytes()).digest())
-    expected = manifest["source_revisions"]["main_measurements"]["source_tree_sha256"]
+    ghz = manifest["runs"]["rq1_ghz_faulty"]
+    require(hashlib.sha256((ROOT / ghz["model"]).read_bytes()).hexdigest() == ghz["model_sha256"],
+            "RQ1: GHZ input differs from the measured model")
+    revision = ghz["revision"]
+    require(all(spec["source_revision"] == revision for spec in manifest["validation_outputs"].values()),
+            "Reference reports and GHZ measurement use different checker revisions")
+    expected = manifest["source_revisions"][revision]["source_tree_sha256"]
     require(tree.hexdigest() == expected, "The checker source differs from the measured release")
 
 
@@ -59,6 +65,8 @@ def verify_small_models():
             source = ROOT / "experiment_data/models" / r["model"]
             require(source.is_file() and source not in inputs, f"{where}: missing or duplicate input")
             inputs.add(source)
+            lines = sum(bool(line.strip()) for line in source.read_text(encoding="utf-8").splitlines())
+            require(lines == int(r["nonempty_source_lines"]), f"{where}: measured source length differs")
             require(int(r["row"]) == n, f"{where}: row order differs")
             if rq == "RQ1":
                 case = cases[n - 1]
@@ -131,20 +139,42 @@ def verify_reference_results():
         reports[key] = json.loads(path.read_text(encoding="utf-8"))
 
     rq1 = reports["rq1"]
-    mapping = json.loads((ROOT / "validation/rq1_property_audit/manifest.json").read_text(encoding="utf-8"))
+    audit = ROOT / "validation/rq1_property_audit"
+    mapping = json.loads((audit / "manifest.json").read_text(encoding="utf-8"))
+    for key, filename in (("manifest_sha256", "manifest.json"), ("validation_script_sha256", "verify_rq1.py")):
+        require(rq1[key] == hashlib.sha256((audit / filename).read_bytes()).hexdigest(),
+                f"RQ1: {filename} differs from the reference run")
+    require(rq1["observation_tolerance"] == 1e-9, "RQ1: unexpected comparison tolerance")
+    errors = []
+    distributions = 0
     require(len(rq1["cases"]) == len(mapping["cases"]) == 22, "RQ1: incomplete full-state comparison")
     count = 0
     for row, case in zip(rq1["cases"], mapping["cases"]):
         name = case["model"]
         require(row["model"] == name and row["row"] == case["row"], f"{name}: different full-state input")
+        for source in case["source_files"]:
+            require(hashlib.sha256((ROOT / source["path"]).read_bytes()).hexdigest() == source["sha256"],
+                    f"{name}: reference input differs from the measured model or property file")
         expected = case["expected_satisfied"]
         require(row["checker_satisfied"] == row["reference_satisfied"] == expected, f"{name}: full-state judgment differs")
         properties = row["properties"]
         require([p["property_id"] for p in properties] == [p["id"] for p in case["assertions"]],
                 f"{name}: full-state property mapping differs")
-        for prop in properties:
-            require(prop["checker_satisfied"] == prop["reference_satisfied"], f"{name}: {prop['property_id']} differs")
+        for prop, spec in zip(properties, case["assertions"]):
+            where = f"{name}: {prop['property_id']}"
+            require(prop["checker_satisfied"] == prop["reference_satisfied"], f"{where}: judgment differs")
+            actual, expected_values = prop["checker_observation"], prop["reference_observation"]
+            require(prop["selected_positions"] == spec["nodes"], f"{where}: selected positions differ")
+            require(len(actual) == len(expected_values) == len(spec["nodes"]), f"{where}: incomplete observations")
+            error = max(abs(left.get(k, 0.) - right.get(k, 0.))
+                        for left, right in zip(actual, expected_values) for k in left.keys() | right.keys())
+            require(error == prop["max_observation_error"] and error <= rq1["observation_tolerance"],
+                    f"{where}: observed distributions differ")
+            errors.append(error)
+            distributions += len(actual)
         count += len(properties)
+    require(distributions == rq1["summary"]["distributions"] == 91, "RQ1: incomplete distribution comparison")
+    require(max(errors) == rq1["summary"]["max_observation_error"], "RQ1: inconsistent error summary")
     require(count == rq1["summary"]["property_judgments"] == 35, "RQ1: expected 35 component judgments")
 
     feedback = reports["rq2_feedback"]
@@ -174,7 +204,7 @@ def main():
     except (OSError, KeyError, ValueError) as exc:
         print(f"Verification failed: {exc}", file=sys.stderr)
         return 1
-    print("Verified checker and CSV hashes, 28 model measurements, 640 efficiency trials, 30 scalability runs, 35 reference judgments and both feedback variants.")
+    print("Verified checker and CSV hashes, 28 model measurements, 640 efficiency trials, 30 scalability runs, 35 reference judgments, 91 distributions and both feedback variants.")
     return 0
 
 

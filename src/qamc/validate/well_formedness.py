@@ -13,10 +13,13 @@ from qamc.ir.model import (
     TraceSpec,
     TransitionClassSpec,
 )
+from qamc.ir.property import PropertySpec
 from qamc.validate.diagnostics import ValidationReport
 
 
-def validate_qam_model(model: QAMModel) -> ValidationReport:
+def validate_qam_model(
+    model: QAMModel, *, execution_id: str | None = None, properties: tuple[PropertySpec, ...] | None = None,
+) -> ValidationReport:
     """Validate a definition-layer QAM model."""
 
     report = ValidationReport()
@@ -26,8 +29,25 @@ def validate_qam_model(model: QAMModel) -> ValidationReport:
         _validate_trace(trace, model.system_model, report)
     for execution in model.executions.values():
         _validate_execution(execution, model, report)
-    for prop in model.properties:
-        _validate_property(prop, model, report)
+    selected = (model.executions.get(execution_id) if execution_id is not None
+                else next(iter(model.executions.values()), None))
+    trace = model.traces.get(selected.trace_id) if selected else None
+    classes = {}
+    if selected and trace:
+        # Short declarations may leave a node's state class implicit.
+        classes = {key: node.admissible_classes for key, node in trace.anchors.items()}
+        if not classes.get(trace.entry_anchor):
+            classes[trace.entry_anchor] = (selected.initial_binding.state_class_id,)
+        for step in trace.steps:
+            if not classes.get(step.target_anchor):
+                transition = model.system_model.transition_classes.get(step.transition_class)
+                if transition:
+                    classes[step.target_anchor] = tuple(dict.fromkeys(b.target_class for b in transition.branches))
+
+    declared = set(model.system_model.qubit_universe)
+    available = {name: set(state.active_unit_qubits()) for name, state in model.system_model.state_classes.items()}
+    for prop in (model.properties if properties is None else properties):
+        _validate_property(prop, model, trace, classes, declared, available, report)
 
     return report
 
@@ -573,9 +593,11 @@ def _validate_execution(execution: ExecutionSpec, model: QAMModel, report: Valid
             )
 
 
-def _validate_property(prop, model: QAMModel, report: ValidationReport) -> None:
+def _validate_property(
+    prop: PropertySpec, model: QAMModel, trace: TraceSpec | None, classes: dict[str, tuple[str, ...]],
+    declared: set[str], available: dict[str, set[str]], report: ValidationReport,
+) -> None:
     location = f"property:{prop.id}"
-    trace = _infer_property_trace(model)
     if trace is None:
         report.error(
             "property.trace.missing",
@@ -584,15 +606,23 @@ def _validate_property(prop, model: QAMModel, report: ValidationReport) -> None:
         )
         return
 
+    selected = ()
     if prop.scope_kind is ScopeKind.ANCHORS:
-        anchors = tuple(prop.scope_value)
-        if not anchors:
+        selected = tuple(prop.scope_value)
+        if not selected:
             report.error(
                 "property.scope.empty_anchor_set",
                 f"Property {prop.id} uses an empty anchor scope.",
                 location,
             )
-        for anchor_id in anchors:
+        if len(set(selected)) != len(selected):
+            report.error(
+                "property.scope.duplicate_anchor",
+                f"Property {prop.id} must list each selected node only once.",
+                location,
+            )
+            return
+        for anchor_id in selected:
             if anchor_id not in trace.anchors:
                 report.error(
                     "property.scope.unknown_anchor",
@@ -608,7 +638,10 @@ def _validate_property(prop, model: QAMModel, report: ValidationReport) -> None:
             )
         else:
             start_anchor, end_anchor = prop.scope_value
-            order = trace.topological_anchor_order()
+            try:
+                order = trace.topological_anchor_order()
+            except (KeyError, ValueError):
+                return  # The trace validator reports malformed steps and cycles.
             if start_anchor not in trace.anchors or end_anchor not in trace.anchors:
                 report.error(
                     "property.scope.unknown_interval_anchor",
@@ -621,11 +654,9 @@ def _validate_property(prop, model: QAMModel, report: ValidationReport) -> None:
                     f"Property {prop.id} uses a reversed interval {prop.scope_value!r}.",
                     location,
                 )
+            else:
+                selected = order[order.index(start_anchor):order.index(end_anchor) + 1]
 
-    _validate_classical_observable(prop, model, trace, report)
-
-
-def _validate_classical_observable(prop, model: QAMModel, trace: TraceSpec, report: ValidationReport) -> None:
     location = f"property:{prop.id}.observable"
     if prop.kind is PropertyKind.ASSERTION and prop.observable.kind != "classical":
         report.error(
@@ -633,39 +664,39 @@ def _validate_classical_observable(prop, model: QAMModel, trace: TraceSpec, repo
             f"Assertion property {prop.id} requires a classical observation.",
             location,
         )
-    if prop.observable.kind != "classical":
-        return
-    if prop.kind not in {PropertyKind.ASSERTION, PropertyKind.DISTRIBUTION}:
-        report.error(
-            "property.observable.incompatible_kind",
-            f"Property kind {prop.kind.value} does not support classical observations.",
-            location,
-        )
-    if not prop.observable.classical_vars:
-        report.error(
-            "property.observable.empty_classical_vars",
-            f"Property {prop.id} must observe at least one classical variable.",
-            location,
-        )
-        return
-
-    if prop.scope_kind is ScopeKind.ANCHORS:
-        selected = tuple(prop.scope_value)
-    elif prop.scope_kind is ScopeKind.INTERVAL and isinstance(prop.scope_value, tuple) and len(prop.scope_value) == 2:
-        try:
-            order = trace.topological_anchor_order()
-            start, end = prop.scope_value
-            selected = order[order.index(start):order.index(end) + 1]
-        except (KeyError, ValueError):
-            return  # The scope or trace validator reports the malformed interval.
+    if prop.observable.kind == "classical":
+        if prop.kind not in {PropertyKind.ASSERTION, PropertyKind.DISTRIBUTION}:
+            report.error(
+                "property.observable.incompatible_kind",
+                f"Property kind {prop.kind.value} does not support classical observations.",
+                location,
+            )
+        if not prop.observable.classical_vars:
+            report.error(
+                "property.observable.empty_classical_vars",
+                f"Property {prop.id} must observe at least one classical variable.",
+                location,
+            )
+            return
     else:
-        return
+        qubits = prop.observable.qubits
+        if not qubits:
+            report.error("property.observable.empty_qubits", f"Property {prop.id} needs at least one qubit.", location)
+            return
+        if len(set(qubits)) != len(qubits):
+            report.error("property.observable.duplicate_qubit", f"Property {prop.id} repeats a qubit.", location)
+            return
+        unknown = set(qubits) - declared
+        if unknown:
+            report.error(
+                "property.observable.unknown_qubit",
+                f"Property {prop.id} observes undeclared qubits {sorted(unknown)!r}.",
+                location,
+            )
+            return
 
     for anchor_id in selected:
-        anchor = trace.anchors.get(anchor_id)
-        if anchor is None:
-            continue
-        for class_id in anchor.admissible_classes:
+        for class_id in classes.get(anchor_id, ()):
             state_class = model.system_model.state_classes.get(class_id)
             if state_class is None:
                 continue
@@ -677,10 +708,11 @@ def _validate_classical_observable(prop, model: QAMModel, trace: TraceSpec, repo
                         f"at node {anchor_id!r} in state class {class_id!r}.",
                         location,
                     )
-
-
-def _infer_property_trace(model: QAMModel) -> TraceSpec | None:
-    if not model.executions:
-        return None
-    first_execution = next(iter(model.executions.values()))
-    return model.traces.get(first_execution.trace_id)
+            for qubit in prop.observable.qubits:
+                if qubit not in available[class_id]:
+                    report.error(
+                        "property.observable.unavailable_qubit",
+                        f"Property {prop.id} observes qubit {qubit!r} at node {anchor_id!r}, "
+                        f"where state class {class_id!r} does not retain it.",
+                        location,
+                    )
